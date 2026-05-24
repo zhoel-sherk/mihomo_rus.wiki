@@ -63,9 +63,9 @@
 proxies:
   - name: 'Riga-VLESS'
     type: vless
-    server: 94.158.219.192
+    server: 198.51.100.1
     port: 31237
-    uuid: 9b175962-1126-4192-a519-bcf407c1435a
+    uuid: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
     flow: xtls-rprx-vision             # Защита от DPI
     packet-encoding: xudp              # Идеально для Discord и игр
     udp: true
@@ -76,6 +76,6 @@ proxies:
     smux:
       enabled: false                   # Для XTLS Vision мультиплексирование должно быть выключено
     reality-opts:
-      public-key: ObEswEGS0cd56yx942uudbuaqRo_tR98f5LEgwweOsA   # подставьте свой из вывода xray reality
+      public-key: YOUR_PUBLIC_KEY_HERE   # подставьте свой из вывода xray reality
       short-id: ''
 ```
