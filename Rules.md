@@ -1,145 +1,133 @@
 # Правила маршрутизации (Routing Rules) в Mihomo
 
-Этот блок настраивается внутри массива `rules:` в конфигурационном файле `config.yaml`. Правила обрабатываются ядром строго сверху вниз. Первое совпавшее правило мгновенно отправляет трафик на указанную политику (DIRECT, REJECT, название прокси-группы), а все строки ниже полностью игнорируются.
+Секция `rules:` задаёт логику маршрутизации сетевого трафика. Правила обрабатываются ядром **строго сверху вниз до первого совпадения**. Как только пакет удовлетворяет условию правила, он немедленно отправляется на указанную цель (**DIRECT**, **REJECT**, имя прокси-группы или подправило), а все строки ниже полностью игнорируются.
 
 ---
 
-### 1. Правила фильтрации доменов (Domain Matching)
+## Архитектура обработки правил
 
-*   `DOMAIN,ad.com,REJECT` — точное совпадение доменного имени. Сработает только на указанный адрес.
-*   `DOMAIN-SUFFIX,google.com,XKeen` — совпадение по суффиксу. Покрывает `google.com`, `www.google.com`, `mail.google.com` и т.д., но **не** `content-google.com` (см. [вики](https://wiki.metacubex.one/en/config/rules/#domain-suffix)).
-*   `DOMAIN-KEYWORD,google,XKeen` — поиск по ключевому слову. Сработает, если слово "google" содержится в любой части доменного имени.
-*   `DOMAIN-WILDCARD,*.google.com,XKeen` — маска подстановочных знаков. Поддерживает символы `*` (ноль или более символов) и `?` (строго один символ).
-*   `DOMAIN-REGEX,^abc.*com,XKeen` — фильтрация доменов с использованием полноценных регулярных выражений (RegEx).
-*   `GEOSITE,youtube,DIRECT` — сопоставление со встроенной базой категорий доменов `geosite.dat`. Самый экономичный способ группировки тысяч доменов одного сервиса.
-
----
-
-### 2. Правила фильтрации по IP-адресам назначения (Destination IP)
-
-*   `IP-CIDR,127.0.0.0/8,DIRECT` — проверка попадания IP-адреса назначения в указанную подсеть IPv4.
-*   `IP-CIDR6,2620:0:2d0:200::7/32,XKeen` — проверка попадания IP-адреса назначения в указанную подсеть IPv6 (полный аналог IP-CIDR).
-*   `IP-SUFFIX,8.8.8.8/24,XKeen` — совпадение по суффиксу (окончанию) IP-адреса.
-*   `IP-ASN,13335,DIRECT` — фильтрация по номеру автономной системы (ASN) целевого сервера (Cloudflare, Google, провайдеры).
-*   `GEOIP,CN,DIRECT` — проверка целевого IP по встроенной базе данных стран `geoip.dat`. Если IP принадлежит указанной стране (двухбуквенный ISO код), правило срабатывает.
-
----
-
-### 3. Правила фильтрации по параметрам источника (Source Filters)
-
-*   `SRC-GEOIP,cn,DIRECT` — определяет страну происхождения источника (клиентского устройства) по базе GeoIP.
-*   `SRC-IP-ASN,9808,DIRECT` — определяет номер автономной системы (ASN) устройства-источника трафика.
-*   `SRC-IP-CIDR,192.168.1.201/32,DIRECT` — привязка правила к конкретному локальному IP-адресу клиентского устройства.
-*   `SRC-IP-SUFFIX,192.168.1.201/8,DIRECT` — совпадение по суффиксу IP-адреса источника.
-
----
-
-### 4. Сетевые порты и протоколы (Ports & Networks)
-
-*   `DST-PORT,80,DIRECT` — фильтрация по целевому порту назначения. Поддерживает диапазоны (`50000-65535`).
-*   `SRC-PORT,7777,DIRECT` — фильтрация по исходящему порту клиентского устройства.
-*   `NETWORK,udp,DIRECT` — фильтрация по типу транспортного протокола (`tcp` или `udp`).
-*   `DSCP,4,DIRECT` — совпадение по полю DSCP в IP-заголовке (актуально для входящего UDP через tproxy).
-
----
-
-### 5. Фильтрация входящих шлюзов и меток (Inbound Metadata & Rematch)
-
-*   `IN-PORT,7890,XKeen` — срабатывает, если трафик пришел на конкретный локальный порт Mihomo.
-*   `IN-TYPE,SOCKS/HTTP,XKeen` — фильтрация по типу входящего протокола.
-*   `IN-USER,mihomo,XKeen` — фильтрация по имени авторизованного пользователя. Несколько имен разделяются косой чертой (`/`).
-*   `IN-NAME,ss,XKeen` — фильтрация по уникальному имени входящего слушателя (параметр `name:` из блока `listeners:`).
-*   `REMATCH-NAME,streaming,XKeen` — сопоставление со служебной меткой, выставленной псевдо-прокси `type: rematch` при повторном прогоне правил маршрутизации.
-
----
-
-### 6. Фильтрация процессов и ОС (Process & User ID)
-
-*Внимание: Эти параметры работают только на тех устройствах, где Mihomo запущен локально (Windows, Android, Linux-сервер). На домашних роутерах Keenetic их использовать бесполезно (`find-process-mode: off`), так как роутер не видит имена процессов удаленных ПК.*
-
-*   `PROCESS-PATH,/usr/bin/wget,XKeen` — проверка по полному системному пути к исполняемому файлу программы.
-*   `PROCESS-PATH-WILDCARD,/usr/*/wget,XKeen` — wildcard-маска для путей файлов.
-*   `PROCESS-PATH-REGEX,(?i).*Application\\chrome.*,XKeen` — регулярное выражение для путей процессов.
-*   `PROCESS-NAME,chrome.exe,XKeen` — фильтрация по имени процесса (на Android — имя пакета, например `com.termux`).
-*   `PROCESS-NAME-WILDCARD,*telegram*,XKeen` — wildcard-маска для имен процессов и пакетов.
-*   `PROCESS-NAME-REGEX,(?i)Telegram,XKeen` — регулярное выражение для имен процессов.
-*   `UID,1001,DIRECT` — фильтрация по цифровому идентификатору пользователя (User ID) в Linux.
-
----
-
-### 7. Логические операторы (AND, OR, NOT)
-
-Позволяют создавать сложнейшие комбинированные условия. При их написании необходимо **строго следить за парными круглыми скобками**.
-
-*   `AND,((DOMAIN,baidu.com),(NETWORK,UDP)),DIRECT` — оператор «И». Правило сработает только тогда, когда выполняются **оба** условия одновременно.
-*   `OR,((NETWORK,UDP),(DOMAIN,baidu.com)),REJECT` — оператор «ИЛИ». Правило сработает, если выполняется **хотя бы одно** из указанных условий.
-*   `NOT,((DOMAIN,baidu.com)),XKeen` — оператор «НЕ». Инвертирует правило. Сработает для любого трафика, кроме указанного условия.
-
----
-
-### 8. Служебные селекторы (Rule-Sets, Sub-Rules, Match)
-
-*   `RULE-SET,antifilter,XKeen` — подключение внешних списков правил (Rule-Providers).
-*   `SUB-RULE,(NETWORK,tcp),sub-rule-name` — перенаправление трафика во вложенный изолированный под-список правил (`sub-rule`).
-*   `MATCH,DIRECT` — финальное безусловное правило. Ловит весь трафик, не подошедший ни под одну строчку выше. Обязано находиться в самом низу блока `rules:`.
-
----
-
-### 9. Дополнительные параметры правил (Additional Parameters)
-
-Дописываются в самом конце строки правила через запятую:
-
-*   `no-resolve` — предотвращает запуск DNS-резолва. Применяется для IP-правил (`IP-CIDR`, `GEOIP`, `IP-ASN`), чтобы избежать лишних DNS-запросов и ускорить сопоставление.
-*   `src` — принудительная инверсия. Переводит сопоставление целевого IP-адреса (Target IP) на сопоставление с IP-адресом источника (Source IP).
-
----
-
-### Типичные ошибки в `rules:` и в `fake-ip-filter` (режим `rule`)
-
-*   **`GEOIP`** — сопоставляет только **код страны** из GeoIP (двухбуквенный ISO, например `RU`, `CN`, `US`). Строки вида `GEOIP,discord`, `GEOIP,chatgpt` некорректны — для сервисов используйте **`GEOSITE`**, **`DOMAIN`/`DOMAIN-SUFFIX`**, **`RULE-SET`** или **`IP-CIDR`/`IP-ASN`**.
-*   **`DOMAIN`** — ожидает имя хоста (FQDN), а не IP или подсеть.
-*   В **`fake-ip-filter`** при **`fake-ip-filter-mode: rule`** допустимы только **доменные** селекторы. Подставлять `IP-CIDR`, `GEOIP` или `IP-ASN` запрещено.
-
----
-
-### 10. Форматы содержимого файлов Rule-Providers
-
-Внешние файлы секции **`rule-providers:`** при типах `classical` / `domain` / `ipcidr` содержат внутри массив `payload:`.
-
-#### А. Тип Classical (Классический формат)
-```yaml
-payload:
-  - DOMAIN-SUFFIX,google.com
-  - DOMAIN-KEYWORD,google
-  - DOMAIN,ad.com
-  - SRC-IP-CIDR,192.168.1.201/32
-  - IP-CIDR,127.0.0.0/8
-  - GEOIP,CN
-  - DST-PORT,80
-```
-
-#### Б. Тип Domain (Высокоскоростной Trie-формат доменов)
-```yaml
-payload:
-  - '.blogger.com'              # Покрывает blogger.com и все поддомены
-  - '*.*.microsoft.com'          # Точечная wildcard-маска
-  - 'apple.com'                  # Точное совпадение
-```
-
-#### В. Тип Ipcidr (Radix Tree формат сетевых диапазонов)
-```yaml
-payload:
-  - '192.168.1.0/24'             # Подсеть
-  - '10.0.0.1/32'                # Одиночный IP
-  - '2001:db8::/32'              # IPv6 подсеть
+```mermaid
+flowchart TD
+    InPacket["Входящий сетевой пакет"] --> Rule1{"1. Правило 1 (SUB-RULE / REMATCH-NAME / DOMAIN)"}
+    
+    Rule1 -->|"Совпало (SUB-RULE)"| BranchSubRule["Вход в подправило sub-rules:"]
+    Rule1 -->|"Совпало (REMATCH-NAME)"| RouteRematch["Отправка в специализированную группу"]
+    Rule1 -->|"Не совпало"| Rule2{"2. Правило 2 (GEOSITE / RULE-SET)"}
+    
+    Rule2 -->|"Совпало"| RouteTarget["Отправка: DIRECT / REJECT / PROXY"]
+    Rule2 -->|"Не совпало"| Rule3{"3. Правило 3 (IP-CIDR / GEOIP)"}
+    
+    Rule3 -->|"Совпало"| RouteTarget
+    Rule3 -->|"Не совпало"| RuleFinal{"Финальное правило MATCH"}
+    
+    RuleFinal --> MatchAction["Безусловное действие по умолчанию (MATCH,DIRECT / MATCH,PROXY)"]
 ```
 
 ---
 
-### 11. Сторонние rule-set (репозитории сообщества)
+## 1. Категории селекторов правил
+
+### А. Фильтрация доменов (Domain Matching)
+- `DOMAIN,example.com,DIRECT` — точное совпадение доменного имени.
+- `DOMAIN-SUFFIX,google.com,PROXY` — совпадение по суффиксу (`google.com`, `mail.google.com`, но **не** `fake-google.com`).
+- `DOMAIN-KEYWORD,openai,PROXY` — вхождение ключевого слова в любую часть домена.
+- `DOMAIN-WILDCARD,*.microsoft.com,PROXY` — маска подстановки (`*` — любые символы, `?` — один символ).
+- `DOMAIN-REGEX,^api.*\.com$,PROXY` — сопоставление по регулярному выражению RegEx.
+- `GEOSITE,youtube,PROXY` — сопоставление со встроенной базой категорий доменов `geosite.dat`.
+
+### Б. Фильтрация IP-адресов назначения (Destination IP)
+- `IP-CIDR,127.0.0.0/8,DIRECT,no-resolve` — проверка попадания IP в подсеть IPv4.
+- `IP-CIDR6,2620:0:2d0:200::7/32,PROXY,no-resolve` — проверка подсети IPv6.
+- `IP-ASN,13335,DIRECT,no-resolve` — фильтрация по номеру автономной системы (ASN) Cloudflare / провайдеров.
+- `GEOIP,RU,DIRECT,no-resolve` — проверка страны целевого IP по базе `geoip.dat` (двухбуквенный ISO код страны).
+
+### В. Параметры источника (Source Filters)
+- `SRC-IP-CIDR,192.168.1.50/32,DIRECT` — привязка правила к конкретному локальному IP-адресу клиента в LAN.
+- `SRC-GEOIP,RU,DIRECT` — страна происхождения клиента.
+- `SRC-PORT,7777,DIRECT` — исходящий порт клиентского устройства.
+
+### Г. Сетевые порты и протоколы (Ports & Protocols)
+- `DST-PORT,80,DIRECT` — целевой порт (поддерживает диапазоны: `50000-65535`).
+- `NETWORK,udp,DIRECT` — тип протокола (`tcp` или `udp`).
+- `DSCP,4,DIRECT` — совпадение по полю DSCP в IP-заголовке.
+
+### Д. Входящие метаданные и Rematch
+- `IN-NAME,mixed-lan,PROXY` — имя входящего слушателя из `listeners:`.
+- `IN-TYPE,SOCKS,PROXY` — входящий протокол (`SOCKS`, `HTTP`, `TPROXY`).
+- `IN-USER,username,PROXY` — имя пользователя, прошедшего авторизацию.
+- `REMATCH-NAME,streaming,STREAMING-GROUP` — проверка метки, установленной псевдо-прокси `type: rematch`.
+
+### Е. Логические операторы (AND, OR, NOT)
+Позволяют объединять несколько условий. **Обязательно следите за парными круглыми скобками:**
+- `AND,((NETWORK,UDP),(DST-PORT,443)),REJECT` — оператор «И» (оба условия выполнены).
+- `OR,((DOMAIN,baidu.com),(NETWORK,UDP)),DIRECT` — оператор «ИЛИ» (хотя бы одно условие).
+- `NOT,((DOMAIN,baidu.com)),PROXY` — оператор «НЕ» (инверсия условия).
+
+---
+
+## 2. Дополнительные параметры: `no-resolve` и `src`
+
+Дописываются в конце строки правила через запятую:
+
+- `no-resolve` — **предотвращает запуск DNS-резолва**. Обязателен для IP-правил (`IP-CIDR`, `GEOIP`, `IP-ASN`), чтобы избежать лишних задержек и утечек DNS-запросов.
+- `src` — инвертирует сопоставление целевого IP на IP-адрес источника пакета.
+
+---
+
+## 3. Сторонние списки правил (Rule-Providers)
 
 | Проект | Назначение |
 |--------|------------|
-| [antifilter.download](https://antifilter.download/) | Текстовые списки блокировок (`allyouneed.lst`, `ipsum.lst`, `subnet.lst`, `domains.lst`) в формате `format: text` для `behavior: ipcidr` и `domain`. |
-| [zkeenip-rulesets](https://github.com/zxc-rv/zkeenip-rulesets) | IP-списки **zkeenip** в виде бинарных **`.mrs`** под Mihomo: CDN/хостинг-площадки (`cloudflare@ipcidr`, `google@ipcidr`, …). |
-| [ad-filter](https://github.com/zxc-rv/ad-filter) | Доменные списки рекламы (база Hagezi Pro) в **`adlist.mrs`** для Mihomo. Пример: `RULE-SET,adlist,REJECT`. |
+| [**antifilter.download**](https://antifilter.download/) | Официальные текстовые списки блокировок (`allyouneed.lst`, `ipsum.lst`, `domains.lst`, `format: text`). |
+| [**zkeenip-rulesets**](https://github.com/zxc-rv/zkeenip-rulesets) | Бинарные скомпилированные `.mrs` подсети CDN/хостингов (`cloudflare@ipcidr`, `google@ipcidr`). |
+| [**ad-filter**](https://github.com/zxc-rv/ad-filter) | Доменные списки блокировки рекламы Hagezi Pro в формате `adlist.mrs`. |
+
+---
+
+## Практические наборы правил
+
+### Набор 1: Домашний роутер (Keenetic + XKeen + nfqws2)
+
+```yaml
+rules:
+  # 1. Защита от утечек QUIC в обход TLS Vision
+  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT
+
+  # 2. Локальная сеть
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+
+  # 3. Домены nfqws2 (напрямую в DIRECT)
+  - GEOSITE,youtube,DIRECT
+  - GEOSITE,discord,DIRECT
+  - GEOSITE,category-gov-ru,DIRECT
+  - GEOIP,RU,DIRECT,no-resolve
+
+  # 4. Заблокированные ресурсы
+  - RULE-SET,antifilter-ip,PROXY,no-resolve
+  - GEOSITE,google,PROXY
+  - GEOSITE,telegram,PROXY
+
+  # 5. Финальное правило
+  - MATCH,DIRECT
+```
+
+### Набор 2: Внешние списки `.mrs` и `antifilter.download`
+
+```yaml
+rules:
+  # Блокировка рекламы
+  - RULE-SET,adlist,REJECT
+
+  # Исключения локальной сети
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+
+  # Списки antifilter и zkeenip
+  - RULE-SET,antifilter-domains,PROXY
+  - RULE-SET,antifilter-ip,PROXY,no-resolve
+  - RULE-SET,cloudflare@ipcidr,PROXY,no-resolve
+  - RULE-SET,google@ipcidr,PROXY,no-resolve
+
+  - MATCH,DIRECT
+```

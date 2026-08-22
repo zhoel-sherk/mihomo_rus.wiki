@@ -1,89 +1,117 @@
-# Входящие подключения (Inbounds / Listeners) в Mihomo
+# Входящие подключения (Listeners / Inbounds) в Mihomo
 
-Этот блок настраивается внутри секции `listeners:` (или через старые глобальные параметры вроде `mixed-port`). Он определяет, какие порты и протоколы Mihomo открывает на роутере для приема трафика от ваших локальных устройств, а также позволяет превратить сам роутер в полноценный зашифрованный сервер.
-
-Официальное описание **общих полей** каждой записи в списке: [LISTENERS (en)](https://wiki.metacubex.one/en/config/inbound/listeners/) · [LISTENERS (zh)](https://wiki.metacubex.one/config/inbound/listeners/). Полные примеры по типам: [Inbound configuration](https://wiki.metacubex.one/en/config/inbound/).
+Секция `listeners:` настраивает входящие порты и серверные службы Mihomo. Она позволяет гибко открывать неограниченное число точек входа с индивидуальными правилами (`rule:`), принудительной отправкой в прокси (`proxy:`), а также запускать на роутере собственные зашифрованные серверы (ShadowQUIC, VLESS REALITY, TUIC) для безопасного подключения извне.
 
 ---
 
-### 1. Общие поля записи в `listeners:`
+## 1. Общие параметры записи в `listeners:`
 
-Поля из [страницы LISTENERS](https://wiki.metacubex.one/en/config/inbound/listeners/) применимы ко **всем** типам inbound (если для конкретного `type` нет своих специфических обязательных ключей):
+Каждый элемент списка `listeners:` поддерживает следующий набор фундаментальных полей:
 
-*   **`name`** — уникальное имя слушателя. На него можно ссылаться в правилах [`IN-NAME`](https://wiki.metacubex.one/en/config/rules/#in-name).
-*   **`type`** — вид inbound (`socks`, `http`, `mixed`, `redir`, `tproxy`, `tunnel`, `tun`, `shadowsocks`, `vmess`, `vless`, `trojan`, `tuic`, `shadowquic`, `anytls`, `sudoku`, `trusttunnel` и др.).
-*   **`listen`** — адрес привязки (например, `0.0.0.0` или `127.0.0.1`). По умолчанию прослушивает все интерфейсы (`0.0.0.0`).
-*   **`port`** — порт или **запись в формате `ports`** (несколько портов и диапазонов в одной строке, например: `114-514/810-1919,65530`).
-*   **`rule`** — имя набора из корневого блока `sub-rules:`. Если указанное подправило **не найдено**, для этого inbound используются обычные глобальные **`rules:`**.
-*   **`proxy`** — если не пусто, весь трафик с этого inbound сразу уходит на указанный **прокси или группу** мимо глобальных правил `rules:`.
-*   **`udp`** — разрешение обработки UDP (`true` / `false`).
-*   **`mux-option`** — настройки входящего мультиплексирования (sing-mux/smux): `max-connections`, `min-streams`, `max-streams`, `padding`, `statistic`, `only-tcp`, `brutal-opts`.
-
----
-
-### 2. Локальные inbounds (прозрачное проксирование и локальные порты)
-
-*   `type: socks` — классический прокси-порт SOCKS5.
-*   `type: http` — стандартный HTTP/HTTPS прокси-порт.
-*   `type: mixed` — комбинированный порт (автоматически определяет HTTP или SOCKS5 запрос). Самый удобный вариант для ручной настройки программ.
-*   `type: redir` — порт для прозрачного перехвата только TCP-трафика с помощью системного механизма `iptables REDIRECT`.
-*   `type: tproxy` — порт для полноценного прозрачного проксирования `TPROXY` (обрабатывает и TCP, и UDP трафик без потерь). Идеален для роутеров Keenetic/OpenWrt и связки с `nfqws2`.
-*   `type: tunnel` — порт-туннель: весь входящий трафик пересылается на фиксированный `target:` (см. также корневой блок `tunnels:`).
-*   `type: tun` — отдельный TUN-inbound в `listeners:` (отличается от корневого `tun:`): настраиваются `inet4-address` / `inet6-address`, `stack: gvisor|lwip`.
+| Параметр | Тип | Пример | Описание |
+|----------|:---:|:------:|----------|
+| `name` | `string` | `mixed-in` | Уникальное имя слушателя (можно использовать в правилах `IN-NAME`). |
+| `type` | `string` | `mixed` | Тип входящего адаптера (`mixed`, `socks`, `http`, `tproxy`, `redir`, `tunnel`, `shadowquic`, `vless`, `tuic` и др.). |
+| `listen` | `string` | `0.0.0.0` | Адрес прослушивания (`0.0.0.0` — все интерфейсы, `127.0.0.1` — только локально). |
+| `port` | `int / string` | `10808` | Порт или список/диапазон портов (например `10800-10810,65530`). |
+| `udp` | `bool` | `true` | Разрешение обработки UDP-трафика. |
+| `rule` | `string` | `office_rules` | Привязка слушателя к изолированному подправилу из блока `sub-rules:`. |
+| `proxy` | `string` | `PROXY` | Принудительная отправка всего трафика этого слушателя в указанный прокси-узел или группу в обход блока `rules:`. |
+| `mux-option` | `object` | `{...}` | Настройки входящего мультиплексирования потоков. |
 
 ---
 
-### 3. Серверные inbounds (роутер как прокси-сервер)
+## 2. Типы локальных слушателей (Local Inbounds)
 
-Mihomo умеет работать «в обратную сторону»: вы можете открыть порты наружу, чтобы безопасно подключаться к своему домашнему роутеру из внешней сети по зашифрованным протоколам.
-
-*   `type: shadowsocks` — Shadowsocks-сервер (`cipher: 2022-blake3-aes-256-gcm`, `password`).
-*   `type: vmess` / `type: vless` / `type: trojan` — современные серверы с поддержкой TLS/XTLS и **REALITY** (`reality-config` с полями `server-names`, `private-key`, `short-ids`, `max-time-difference` и `proxy`).
-*   `type: shadowquic` — сервер ShadowQUIC на базе QUIC и JLS-аутентификации с поддержкой контроля перегрузок Brutal / BBR.
-*   `type: tuic` (или `tuic-v4`, `tuic-v5`) — сверхбыстрый сервер TUIC на базе HTTP/3 (QUIC) с `congestion-controller: bbr`.
-*   `type: anytls` / `type: sudoku` / `type: trusttunnel` — специализированные серверные протоколы обхода блокировок.
+- `mixed` — **комбинированный порт.** Автоматически определяет входящий протокол (HTTP или SOCKS5). Самый удобный порт для клиентских ПК и приложений.
+- `socks` — классический сервер SOCKS4 / SOCKS4a / SOCKS5.
+- `http` — классический сервер HTTP / HTTPS прокси.
+- `tproxy` — прозрачный перехватчик сетевого трафика (TCP + UDP) через `TPROXY` для Linux и роутеров Keenetic/OpenWrt.
+- `redir` — прозрачный перехватчик TCP через механизм `REDIRECT`.
+- `tunnel` — проброс всех подключений на один фиксированный адрес (`target: 1.1.1.1:53`).
 
 ---
 
-### 4. Комплексный пример конфигурации `listeners`
+## 3. Серверные службы (роутер как прокси-сервер)
+
+Mihomo позволяет превратить роутер в сервер для удалённого подключения смартфона или ноутбука из внешней сети:
+
+| Тип сервера | Протокол и особенности | Ключевые параметры |
+|-------------|------------------------|--------------------|
+| `shadowquic` | QUIC + встроенная JLS-аутентификация + BBR | `users`, `congestion-controller: bbr`, `quic-versions: [v1]` |
+| `vless` | VLESS + XTLS Vision + REALITY маскировка | `users.uuid`, `flow: xtls-rprx-vision`, `reality-config` |
+| `vmess` / `trojan` | VMess / Trojan с поддержкой TLS и REALITY | `users`, `reality-config` |
+| `tuic` (`tuic-v4`/`v5`) | Сверхбыстрый QUIC сервер | `users.token`, `congestion-controller: bbr` |
+| `shadowsocks` | Shadowsocks сервер | `cipher: 2022-blake3-aes-256-gcm`, `password` |
+
+---
+
+## 4. Настройка входящего мультиплексирования (`mux-option`)
 
 ```yaml
+mux-option:
+  max-connections: 4          # Максимальное число параллельных TCP соединений
+  min-streams: 4              # Порог внутренних потоков для открытия нового сокета
+  max-streams: 128            # Лимит потоков в одном сокете
+  padding: true               # Рандомизация размера служебных пакетов
+  statistic: false            # Раздельная статистика мультиплексированных соединений
+  only-tcp: false             # Мультиплексировать только TCP
+```
+
+---
+
+## Практический пример конфигурации `listeners:`
+
+```yaml
+# =============================================================================
+# ПРАКТИЧЕСКИЙ БЛОК LISTENERS (Локальные входы + Серверы)
+# =============================================================================
 listeners:
-  # 1. Основной смешанный порт для локальных программ
-  - name: mixed-local
+  # 1. Смешанный порт для браузеров и ПК в домашней сети
+  - name: mixed-lan
     type: mixed
-    port: 10810
+    port: 10808
     listen: 0.0.0.0
     udp: true
 
-  # 2. Прозрачный TPROXY порт, куда XKeen заворачивает трафик сети
-  - name: tproxy-routing
+  # 2. Прозрачный TPROXY порт (цель для правил nftables / XKeen)
+  - name: tproxy-inbound
     type: tproxy
     port: 10812
     listen: 0.0.0.0
     udp: true
 
-  # 3. Принудительный туннель: весь трафик на порт 10816 уходит строго на VPS
-  - name: forced-vps-tunnel
-    type: tunnel
-    port: 10816
-    network: [tcp, udp]
-    target: google.com
-    proxy: Riga-VLESS
-
-  # 4. Входящий сервер ShadowQUIC для удалённого подключения к роутеру
-  - name: inbound-shadowquic
+  # 3. Серверный вход ShadowQUIC (для подключения смартфона через мобильный интернет)
+  - name: shadowquic-server
     type: shadowquic
     port: 10443
     listen: 0.0.0.0
     users:
-      - username: "myuser"
-        password: "mypassword"
+      - username: "my-phone"
+        password: "SuperSecretQuicPassword"
     congestion-controller: bbr
+    quic-versions: [v1]
+
+  # 4. Серверный вход VLESS REALITY (маскировка роутера под Яндекс)
+  - name: vless-reality-server
+    type: vless
+    port: 31238
+    listen: 0.0.0.0
+    users:
+      - uuid: "11111111-2222-3333-4444-555555555555"
+        flow: xtls-rprx-vision
+    reality-config:
+      server-names:
+        - "mirror.yandex.ru"
+      private-key: "YOUR_SERVER_REALITY_PRIVATE_KEY"
+      short-ids:
+        - "0123456789abcdef"
+      max-time-difference: 60000
+
+  # 5. Выделенный порт с принудительным роутингом через VPS
+  - name: direct-vpn-port
+    type: mixed
+    port: 10820
+    listen: 0.0.0.0
+    proxy: PROXY
 ```
-
----
-
-### 5. Запись входа не только через `listeners:`
-
-На странице документации дополнительно описаны корневые поля **`ss-config`**, **`vmess-config`** (URI одной строкой) и блок **`tuic-server`** — по смыслу это тоже входящий трафик, но без отдельного элемента в массиве `listeners:`.

@@ -1,127 +1,145 @@
-# Провайдеры прокси (Proxy Providers) в Mihomo
+# Провайдеры подписок (Proxy Providers) в Mihomo
 
-Этот блок настраивается внутри секции `proxy-providers:` в файле `config.yaml`. Он предназначен для динамического скачивания, автоматического обновления, дешифрования и гибкой фильтрации пулов прокси-серверов из внешних источников (например, готовых подписок на сторонние VLESS/Shadowsocks сервера).
-
----
-
-### 1. Базовые параметры управления (Core Fields)
-
-*   `type` — тип источника провайдера (обязательный параметр). Доступные варианты: `http` (скачивание по ссылке), `file` (чтение локального файла) или `inline` (описание серверов прямо внутри этого блока).
-*   `url` — прямая ссылка на подписку. Требуется настроить, только если параметр `type` выставлен в значение `http`.
-*   `path: ./proxy_providers/file.yaml` — уникальный путь для сохранения файла подписки. По умолчанию Mihomo сохраняет файлы внутри своего рабочего каталога (`HomeDir`, задаётся флагом запуска `-d`), используя хэш MD5 от ссылки в качестве имени. Из соображений безопасности доступ за пределы `HomeDir` разрешается только при добавлении внешних путей в системную переменную окружения `SAFE_PATHS` (разделитель — `;` в Windows и `:` в Linux).
-*   `interval: 3600` — интервал автоматического перескачивания и обновления файла подписки в секундах (3600 = 1 час).
-*   `proxy: DIRECT` — имя прокси-узла или группы, через которую ядро должно скачивать данный файл подписки. Если провайдер заблокирован, можно указать ваш рабочий VPS (например, `proxy: Riga-VLESS`).
-*   `size-limit: 0` — ограничение на максимальный размер скачиваемого файла подписки в байтах. Значение `0` полностью отключает лимиты на размер.
-*   `header` — кастомные HTTP-заголовки запроса при скачивании (User-Agent, Authorization токен, `X-Age-Public-Key` и др.).
-*   `age-secret-key` — секретный ключ для автоматической расшифровки зашифрованных ASCII Armor файлов подписок по стандарту [age-encryption.org/v1](https://age-encryption.org/v1).
-    *   Поддерживаются стандартные получатели `x25519` и гибридные постквантовые получатели `mlkem768-x25519`.
-    *   Ключ также можно передать ядру через аргумент `-age-secret-key` или переменную среды `CLASH_AGE_SECRET_KEY`.
-    *   Встроенные утилиты ядра для работы с ключами и файлами:
-        *   Генерация ключей: `mihomo age keygen` (x25519) и `mihomo age keygen-pq` (постквантовый).
-        *   Экспорт публичного ключа: `mihomo age convert <secret_key>`.
-        *   Шифрование/расшифровка: `mihomo age encrypt <public_key> <src> <dst>` и `mihomo age decrypt <secret_key> <src> <dst>`.
+Секция `proxy-providers:` предназначена для динамической загрузки, автоматического обновления, дешифрования по стандарту AGE и гибкой модификации пулов прокси-серверов из внешних источников (HTTP-подписки, локальные файлы, inline-списки).
 
 ---
 
-### 2. Встроенный контроль доступности (Health Check)
+## Архитектура конвейера обработки подписки
 
-Позволяет ядру автоматически пинговать и отсеивать нерабочие прокси-сервера, полученные из подписки, еще до того, как они попадут в основные группы маршрутизации.
-
-*   `health-check.enable: true` — включение автоматического теста задержки для серверов текущего провайдера.
-*   `health-check.url: https://www.gstatic.com/generate_204` — адрес тестовой страницы. Рекомендуется использовать быстрые endpoints Google (`generate_204`) или Cloudflare (`https://cp.cloudflare.com`).
-*   `health-check.interval: 300` — интервал проверки серверов в секундах.
-*   `health-check.timeout: 5000` — таймаут ожидания ответа при тесте доступности в миллисекундах.
-*   `health-check.lazy: true` — «ленивый» режим. Тесты полностью останавливаются, если ни один сервер из этой подписки сейчас не используется правилами роутера.
-*   `health-check.expected-status: 204` — ожидаемый код HTTP-ответа, подтверждающий успешную работу узла.
-
----
-
-### 3. Переопределение параметров узлов (Override)
-
-Позволяет на лету модифицировать, принудительно заменять или добавлять параметры к серверам, полученным из подписки, без необходимости править сам скачанный файл.
-
-#### Статические поля переопределения
-
-*   `override.additional-prefix: "Текст | "` — автоматически добавляет указанный фиксированный текст в самое начало имени каждого сервера подписки.
-*   `override.additional-suffix: " | Текст"` — добавляет фиксированный текст в самый конец имени серверов.
-*   `override.proxy-name` — динамическая замена частей имени серверов с помощью регулярных выражений (RegEx). Параметр `pattern` ищет совпадение, а `target` заменяет его на нужный текст.
-*   `override.udp: true` — принудительно включает поддержку UDP-трафика для всех скачанных серверов подписки.
-*   `override.udp-over-tcp: false` — включает UDP over TCP для Shadowsocks серверов.
-*   `override.up: "10 Mbps"` / `override.down: "50 Mbps"` — лимиты скорости для протоколов Hysteria/Hysteria2.
-*   `override.tfo: false` / `override.mptcp: false` — управление сетевыми механизмами TCP Fast Open и Multipath TCP.
-*   `override.skip-cert-verify: true` — принудительное отключение проверки SSL-сертификатов для серверов.
-*   `override.name-cert-verify: example.com` — переопределяет проверяемое DNSName в сертификате без изменения SNI.
-*   `override.dialer-proxy: proxy-name` — подключение всех узлов через другой промежуточный прокси (цепочка).
-*   `override.interface-name: eth0` / `override.routing-mark: 1234` — привязка к сетевому интерфейсу или fwmark Linux.
-*   `override.ip-version: ipv4-prefer` — задает приоритет версии протокола IP при резолве адресов серверов подписки (`dual`, `ipv4`, `ipv6`, `ipv4-prefer`, `ipv6-prefer`).
-
-#### Динамические выражения переопределения (`override.override-expr`)
-
-Mihomo поддерживает мощный движок выражений на базе подмножества синтаксиса `yq v4`. Выражения выполняются по очереди после статических переопределений и позволяют трансформировать любые поля структуры узла.
-
-```yaml
-override:
-  override-expr:
-    - '.name = "[VPS] " + .name'                   # Добавить префикс к имени
-    - '.name = (.name | trim | upcase)'             # Очистить пробелы и перевести в верхний регистр
-    - 'del(.skip-cert-verify)'                      # Удалить поле
-    - '(select(.port == 443) | .tls) = true'        # Включить TLS только для узлов с портом 443
-    - '.alpn[] |= upcase'                           # Преобразовать значения в массиве
-    - '.plugin-opts.mode = "tls"'                   # Задать вложенные параметры плагина
+```mermaid
+flowchart TD
+    Source["Источник (HTTP URL / Локальный файл / Inline)"] --> DownloadStep["1. Загрузка файла (проверка ETag и size-limit)"]
+    
+    DownloadStep --> AgeDecrypt{"2. Зашифрован по стандарту AGE?"}
+    AgeDecrypt -->|"Да (age-secret-key)"| DecryptAction["Расшифровка payload (x25519 / mlkem768)"]
+    AgeDecrypt -->|"Нет"| StaticOverride
+    
+    DecryptAction --> StaticOverride["3. Статические переопределения (override: udp, prefix, etc.)"]
+    
+    StaticOverride --> DynamicExpr["4. Динамические выражения (override.override-expr: yq v4)"]
+    
+    DynamicExpr --> FilterStep["5. Фильтрация узлов (filter, exclude-filter, exclude-type)"]
+    
+    FilterStep --> HealthCheck["6. Контроль доступности (health-check)"]
+    
+    HealthCheck --> ReadyPool["7. Готовый пул узлов в proxy-groups (use:)"]
 ```
 
-Поддерживаются операции присваивания (`=`, `|=`, `+=`, `-=`), конвейеры (`|`), фильтры `select(...)`, удаление `del(...)`, функции `length`, `keys`, `has`, `contains`, `map`, `to_entries`, `from_entries`, `with_entries`, `test`, `sub`, `split`, `join`, `upcase`, `downcase`, `trim`, `tonumber`, `tostring`.
+---
+
+## 1. Базовые параметры управления
+
+| Параметр | Тип | Пример | Описание |
+|----------|:---:|:------:|----------|
+| `type` | `string` | `http` | Тип источника: `http` (скачивание по URL), `file` (файл на диске), `inline` (встроенный список). |
+| `url` | `string` | `"https://example.com/sub.yaml"` | Прямая ссылка на скачивание подписки. |
+| `path` | `string` | `./providers/sub.yaml` | Путь сохранения файла на диске относительно каталога `-d`. |
+| `interval` | `int` | `3600` | Интервал автоматического обновления в секундах (3600 = 1 час). |
+| `proxy` | `string` | `DIRECT` | Прокси-узел или группа для скачивания подписки (если провайдер заблокирован: `proxy: Riga-VLESS`). |
+| `size-limit` | `int` | `0` | Лимит размера скачиваемого файла в байтах (`0` — без ограничений). |
+| `header` | `object` | `User-Agent: ["mihomo"]` | Кастомные HTTP-заголовки запроса. |
 
 ---
 
-### 4. Фильтрация и сортировка серверов подписки
+## 2. Защищённые подписки по стандарту AGE (`age-secret-key`)
 
-*   `filter` — регулярные выражения для отбора серверов по названию. Если условий несколько, они разделяются символом **обратного апострофа** (`` ` ``):
-    ```yaml
-    filter: "(?i)riga|lv`(?i)finland|helsinki"
-    ```
-*   `exclude-filter` — регулярные выражения для исключения серверов по названию из текущего пула (также разделяются через `` ` ``):
-    ```yaml
-    exclude-filter: "RU|Russia`xxx|test"
-    ```
-*   `exclude-type: "ss|http"` — исключение по типу протокола шифрования. Позволяет полностью выкинуть из работы устаревшие или небезопасные типы прокси-серверов подписки. Типы перечисляются строго через вертикальную черту `|` по названию поля `type` в конфигурации.
+Mihomo поддерживает автоматическую расшифровку зашифрованных ASCII Armor подписок стандарта [age-encryption.org/v1](https://age-encryption.org/v1):
+
+- Поддерживаются стандартные получатели `x25519` и гибридные постквантовые получатели `mlkem768-x25519`.
+- Ключ можно передать через параметр `age-secret-key: "AGE-SECRET-KEY-1..."`, аргумент CLI `-age-secret-key` или переменную среды `CLASH_AGE_SECRET_KEY`.
+
+### Встроенные утилиты CLI ядра Mihomo:
+```bash
+# Генерация ключей:
+mihomo age keygen              # Классический ключ X25519
+mihomo age keygen-pq           # Постквантовый ключ ML-KEM-768 + X25519
+
+# Экспорт публичного ключа из приватного:
+mihomo age convert <secret_key>
+
+# Шифрование и расшифровка файлов:
+mihomo age encrypt <public_key> <input_file> <output_file>
+mihomo age decrypt <secret_key> <input_file> <output_file>
+```
 
 ---
 
-### 5. Резервный режим (payload)
+## 3. Переопределение параметров серверов (`override`)
 
-*   `payload` — массив со списком жестко прописанных вручную серверов внутри конфига. Работает в двух случаях: когда параметр `type` изначально выставлен в `inline`, либо как автоматический аварийный бэкап, если ядро Mihomo не смогло скачать файл по HTTP-ссылке или прочитать его с локального диска.
+### А. Статические поля
+- `override.additional-prefix: "VPS | "` — добавление префикса в начало имени каждого сервера.
+- `override.udp: true` — принудительное включение UDP для всех узлов.
+- `override.name-cert-verify: example.com` — переопределение проверяемого имени в сертификате.
+- `override.dialer-proxy: ProxyName` — подключение всех серверов подписки через промежуточный прокси.
+- `override.ip-version: ipv4-prefer` — приоритет IP-протокола (`dual`, `ipv4`, `ipv6`, `ipv4-prefer`).
+
+### Б. Динамические выражения `override-expr` (Движок `yq v4`)
+Выражения выполняются по очереди и позволяют производить любые трансформации данных на лету:
+
+| Задача | Выражение `override-expr` |
+|--------|---------------------------|
+| Добавить префикс к имени | `'.name = "[VPS] " + .name'` |
+| Очистить пробелы и перевести в верхний регистр | `'.name = (.name \| trim \| upcase)'` |
+| Включить TLS только для узлов с портом 443 | `'(select(.port == 443) \| .tls) = true'` |
+| Удалить небезопасный флаг | `'del(.skip-cert-verify)'` |
+| Задать режим плагина | `'.plugin-opts.mode = "tls"'` |
 
 ---
 
-### Комплексный пример конфигурации `proxy-providers`
+## 4. Фильтрация и регулярные выражения
+
+- `filter` — регулярные выражения для отбора серверов по названию. Разделитель нескольких условий — **обратный апостроф** (`` ` ``):
+  ```yaml
+  filter: "(?i)riga|latvia`(?i)finland|helsinki"
+  ```
+- `exclude-filter` — регулярные выражения для исключения (разделитель `` ` ``):
+  ```yaml
+  exclude-filter: "RU|Russia`xxx|test"
+  ```
+- `exclude-type: "ss|http"` — исключение по типу протокола шифрования через `|`.
+
+---
+
+## Практический эталонный пример `proxy-providers`
 
 ```yaml
+# =============================================================================
+# ПРАКТИЧЕСКИЙ БЛОК PROXY-PROVIDERS (HTTP + AGE + yq v4)
+# =============================================================================
 proxy-providers:
-  premium-subscription:
+  # 1. Основная HTTP подписка с автообновлением, фильтрацией и модификацией
+  airport_main:
     type: http
-    url: "https://example-provider.com/sub"
-    path: ./proxy_providers/premium_list.yaml
+    url: "https://example-provider.com/subscription.yaml"
+    path: ./providers/airport_main.yaml
     interval: 3600
     proxy: DIRECT
-    size-limit: 0
-    header:
-      User-Agent:
-        - "mihomo/1.19.0"
     health-check:
       enable: true
       url: https://www.gstatic.com/generate_204
       interval: 300
-      timeout: 5000
       lazy: true
       expected-status: 204
     override:
       udp: true
-      skip-cert-verify: true
-      additional-prefix: "VPS | "
       override-expr:
         - '.name = (.name | trim)'
         - '(select(.port == 443) | .tls) = true'
-    filter: "(?i)riga|latvia`(?i)finland" # Разделитель нескольких regex — обратный апостроф
-    exclude-type: "ss|http"               # Отсекаем Shadowsocks и HTTP прокси
+        - 'del(.skip-cert-verify)'
+    filter: "(?i)germany|frankfurt`(?i)finland|helsinki`(?i)latvia"
+    exclude-filter: "RU|Russia`test"
+    exclude-type: "ss|http"
+
+  # 2. Зашифрованная AGE подписка (x25519 / mlkem768)
+  secure_subscription:
+    type: http
+    url: "https://secure-provider.com/sub.age"
+    path: ./providers/secure_sub.yaml
+    interval: 86400
+    age-secret-key: "AGE-SECRET-KEY-1XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+    health-check:
+      enable: true
+      url: https://cp.cloudflare.com
+      interval: 600
+      lazy: true
 ```
