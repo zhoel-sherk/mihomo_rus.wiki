@@ -8,39 +8,40 @@
 
 ### 1. Общие поля записи в `listeners:`
 
-Поля из [страницы LISTENERS](https://wiki.metacubex.one/en/config/inbound/listeners/) применимы ко **всем** типам inbound (если для конкретного `type` нет своих обязательных ключей вроде `password` у Shadowsocks-сервера).
+Поля из [страницы LISTENERS](https://wiki.metacubex.one/en/config/inbound/listeners/) применимы ко **всем** типам inbound (если для конкретного `type` нет своих специфических обязательных ключей):
 
 *   **`name`** — уникальное имя слушателя. На него можно ссылаться в правилах [`IN-NAME`](https://wiki.metacubex.one/en/config/rules/#in-name).
-*   **`type`** — вид inbound (`socks`, `http`, `mixed`, `redir`, `tproxy`, `tunnel`, `tun`, `shadowsocks`, `vmess`, `tuic` и др.); см. следующий подраздел.
-*   **`listen`** — адрес привязки (например, `0.0.0.0` или `127.0.0.1`). В примерах вики по умолчанию подразумевается прослушивание на **`0.0.0.0`**, если `listen` не указан — уточняйте для своей версии ядра в логах/документации.
-*   **`port`** — порт или **запись в формате `ports`** (несколько портов и диапазонов в одной строке). Синтаксис тот же, что для правил: диапазон через `-`, несколько групп через `/` или `,`. Пример из [вики — Port Ranges](https://wiki.metacubex.one/en/handbook/syntax/#port-ranges): `114-514/810-1919,65530` (порты 114–514, 810–1919 и 65530).
-*   **`rule`** — имя набора из корневого блока `sub-rules:`. Если указанное подправило **не найдено**, для этого inbound используются обычные глобальные **`rules:`** ([пояснение в inbound](https://wiki.metacubex.one/en/config/inbound/)).
-*   **`proxy`** — если не пусто, весь трафик с этого inbound сразу уходит на указанный **прокси или группу**; глобальные `rules:` для него не применяются. Имя **обязано** существовать в конфиге (`proxies` / `proxy-groups`), иначе ядро выдаст **ошибку** ([вики — proxy](https://wiki.metacubex.one/en/config/inbound/listeners/#proxy)).
-*   **`udp`** — не на странице LISTENERS как отдельный заголовок, но в примерах [inbound](https://wiki.metacubex.one/en/config/inbound/): для многих типов можно задать `udp: false`; по умолчанию в примерах закомментировано **`udp: true`**.
+*   **`type`** — вид inbound (`socks`, `http`, `mixed`, `redir`, `tproxy`, `tunnel`, `tun`, `shadowsocks`, `vmess`, `vless`, `trojan`, `tuic`, `shadowquic`, `anytls`, `sudoku`, `trusttunnel` и др.).
+*   **`listen`** — адрес привязки (например, `0.0.0.0` или `127.0.0.1`). По умолчанию прослушивает все интерфейсы (`0.0.0.0`).
+*   **`port`** — порт или **запись в формате `ports`** (несколько портов и диапазонов в одной строке, например: `114-514/810-1919,65530`).
+*   **`rule`** — имя набора из корневого блока `sub-rules:`. Если указанное подправило **не найдено**, для этого inbound используются обычные глобальные **`rules:`**.
+*   **`proxy`** — если не пусто, весь трафик с этого inbound сразу уходит на указанный **прокси или группу** мимо глобальных правил `rules:`.
+*   **`udp`** — разрешение обработки UDP (`true` / `false`).
+*   **`mux-option`** — настройки входящего мультиплексирования (sing-mux/smux): `max-connections`, `min-streams`, `max-streams`, `padding`, `statistic`, `only-tcp`, `brutal-opts`.
 
 ---
 
 ### 2. Локальные inbounds (прозрачное проксирование и локальные порты)
 
-Каждый слушатель в списке `listeners:` настраивается как отдельный элемент со своими уникальными свойствами:
-
-*   `type: socks` — классический прокси-порт SOCKS5. Требует явной настройки в приложениях на ПК (например, в Telegram).
+*   `type: socks` — классический прокси-порт SOCKS5.
 *   `type: http` — стандартный HTTP/HTTPS прокси-порт.
 *   `type: mixed` — комбинированный порт (автоматически определяет HTTP или SOCKS5 запрос). Самый удобный вариант для ручной настройки программ.
 *   `type: redir` — порт для прозрачного перехвата только TCP-трафика с помощью системного механизма `iptables REDIRECT`.
-*   `type: tproxy` — порт для полноценного прозрачного проксирования `TPROXY` (обрабатывает и TCP, и тяжелый UDP трафик без потерь). Идеален для обхода блокировок в играх на консолях и ПК.
-*   `type: tunnel` — порт-туннель: весь входящий трафик пересылается на фиксированный `target:` (см. также корневой блок [`tunnels:`](Tunnels)).
-*   `type: tun` — отдельный TUN-inbound в `listeners:` (отличается от корневого `tun:`): нужны `inet4-address` / `inet6-address`, для `stack` доступны варианты **`gvisor` и `lwip`** (см. [вики — inbound](https://wiki.metacubex.one/en/config/inbound/)).
+*   `type: tproxy` — порт для полноценного прозрачного проксирования `TPROXY` (обрабатывает и TCP, и UDP трафик без потерь). Идеален для роутеров Keenetic/OpenWrt и связки с `nfqws2`.
+*   `type: tunnel` — порт-туннель: весь входящий трафик пересылается на фиксированный `target:` (см. также корневой блок `tunnels:`).
+*   `type: tun` — отдельный TUN-inbound в `listeners:` (отличается от корневого `tun:`): настраиваются `inet4-address` / `inet6-address`, `stack: gvisor|lwip`.
 
 ---
 
 ### 3. Серверные inbounds (роутер как прокси-сервер)
 
-Mihomo умеет работать «в обратную сторону». Вы можете открыть порты наружу, чтобы подключаться к своему домашнему роутеру (и использовать его интернет) из любой точки мира по зашифрованным протоколам.
+Mihomo умеет работать «в обратную сторону»: вы можете открыть порты наружу, чтобы безопасно подключаться к своему домашнему роутеру из внешней сети по зашифрованным протоколам.
 
-*   `type: shadowsocks` — поднимает на роутере Shadowsocks-сервер. Требует настройки шифрования (`cipher: 2022-blake3-aes-256-gcm`) и пароля (`password`).
-*   `type: vmess` — поднимает сервер VMess с авторизацией по списку UUID пользователей.
-*   `type: tuic` — поднимает современный, сверхбыстрый сервер TUIC v4/v5 на базе HTTP/3 (QUIC). Идеально подходит для обхода жестких мобильных блокировок со смартфона через домашний роутер. Поддерживает алгоритм контроля перегрузок `congestion-controller: bbr`.
+*   `type: shadowsocks` — Shadowsocks-сервер (`cipher: 2022-blake3-aes-256-gcm`, `password`).
+*   `type: vmess` / `type: vless` / `type: trojan` — современные серверы с поддержкой TLS/XTLS и **REALITY** (`reality-config` с полями `server-names`, `private-key`, `short-ids`, `max-time-difference` и `proxy`).
+*   `type: shadowquic` — сервер ShadowQUIC на базе QUIC и JLS-аутентификации с поддержкой контроля перегрузок Brutal / BBR.
+*   `type: tuic` (или `tuic-v4`, `tuic-v5`) — сверхбыстрый сервер TUIC на базе HTTP/3 (QUIC) с `congestion-controller: bbr`.
+*   `type: anytls` / `type: sudoku` / `type: trusttunnel` — специализированные серверные протоколы обхода блокировок.
 
 ---
 
@@ -48,31 +49,41 @@ Mihomo умеет работать «в обратную сторону». Вы 
 
 ```yaml
 listeners:
-  # Наш основной смешанный порт для локальных программ
+  # 1. Основной смешанный порт для локальных программ
   - name: mixed-local
     type: mixed
     port: 10810
     listen: 0.0.0.0
     udp: true
 
-  # Прозрачный TPROXY порт, куда XKeen заворачивает трафик сети
+  # 2. Прозрачный TPROXY порт, куда XKeen заворачивает трафик сети
   - name: tproxy-routing
     type: tproxy
     port: 10812
     listen: 0.0.0.0
     udp: true
 
-  # Принудительный туннель: всё, что попадет на порт 10816, улетит строго на VPS
+  # 3. Принудительный туннель: весь трафик на порт 10816 уходит строго на VPS
   - name: forced-vps-tunnel
     type: tunnel
     port: 10816
     network: [tcp, udp]
     target: google.com
     proxy: Riga-VLESS
+
+  # 4. Входящий сервер ShadowQUIC для удалённого подключения к роутеру
+  - name: inbound-shadowquic
+    type: shadowquic
+    port: 10443
+    listen: 0.0.0.0
+    users:
+      - username: "myuser"
+        password: "mypassword"
+    congestion-controller: bbr
 ```
 
 ---
 
 ### 5. Запись входа не только через `listeners:`
 
-На [странице inbound](https://wiki.metacubex.one/en/config/inbound/) дополнительно описаны корневые поля **`ss-config`**, **`vmess-config`** (URI одной строкой) и блок **`tuic-server`** — по смыслу это тоже входящий трафик, но без отдельного элемента в массиве `listeners:`.
+На странице документации дополнительно описаны корневые поля **`ss-config`**, **`vmess-config`** (URI одной строкой) и блок **`tuic-server`** — по смыслу это тоже входящий трафик, но без отдельного элемента в массиве `listeners:`.

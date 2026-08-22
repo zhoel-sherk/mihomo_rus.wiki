@@ -36,8 +36,16 @@
 
 *   `external-controller: 127.0.0.1:9090` — IP и порт для управления ядром Mihomo через внешние панели (REST API). Для доступа со всей локальной сети адрес меняют на `0.0.0.0:9090`.
 *   `secret: "ваш_пароль"` — секретный токен для авторизации внешних панелей в API вашего роутера.
-*   `external-ui: /path/to/ui` — путь к папке со статическими файлами веб-панели управления (например, Yacd или Metacubexd), встроенной прямо в ядро.
+*   `external-controller-cors` — настройки заголовков CORS (`allow-origins`, `allow-private-network`).
+*   `external-controller-routing-mark: 0` — задает цифровой маркер (routing mark / fwmark) для сокетов API `external-controller` и `external-controller-tls` (только Linux).
+*   `external-doh-server: /dns-query` — запускает встроенный DoH-сервер на порту RESTful API. *Внимание: этот эндпоинт не проверяет секретный токен API.*
+*   `external-controller-unix` / `external-controller-pipe` — API через Unix socket или именованный канал Windows (**доступ без проверки `secret`** — включайте только осознанно).
+*   `external-controller-tls` — HTTPS для API; требует блока `tls:` с сертификатом и приватным ключом.
+*   `external-ui: /path/to/ui` — путь к папке со статическими файлами веб-панели управления (Yacd, Metacubexd, Zashboard).
+*   `external-ui-name: xd` — подпапка внутри `external-ui` при скачивании архива интерфейса.
 *   `external-ui-url` — прямая ссылка на скачивание архива веб-панели с GitHub для автоматического обновления интерфейса.
+
+*Безопасность путей:* Если путь `external-ui` или файлы провайдеров находятся за пределами домашнего каталога запуска ядра (`-d`), добавьте эти каталоги в системную переменную окружения `SAFE_PATHS` (разделитель — `;` в Windows и `:` в Linux).
 
 Подробный гайд по панелям (**XKeen-UI**, **Yacd-meta**, **metacubexd**) и безопасному доступу к API: [web-ui.md](https://github.com/zhoel-sherk/mihomo_rus/blob/main/docs/ru/web-ui.md).
 
@@ -45,8 +53,8 @@
 
 ### 5. Оптимизация сетевого стека и кэширование
 
-*   `unified-delay: true` — включает единый алгоритм расчета задержки (ping), убирая погрешность при рукопожатии (handshake) на разных типах прокси-протоколов.
-*   `tcp-concurrent: true` — параллельное TCP-подключение. Ядро отправляет запросы сразу на все IP-адреса, выданные DNS, и берет в работу тот, который ответил самым первым. Значительно ускоряет открытие сайтов.
+*   `unified-delay: true` — включает единый алгоритм расчета задержки (RTT / ping), убирая погрешность при рукопожатии (handshake) на разных типах прокси-протоколов.
+*   `tcp-concurrent: true` — параллельное TCP-подключение. Ядро отправляет запросы сразу на все IP-адреса, выданные DNS, и берет в работу тот, который ответил первым.
 *   `interface-name: en0` — принудительное указание конкретного сетевого интерфейса роутера, через который Mihomo должен отправлять исходящий трафик в интернет.
 *   `routing-mark: 6666` — задает цифровой маркер (fwmark) для всего исходящего трафика Mihomo в Linux-системах, что упрощает связку с цепочками `iptables/nftables`.
 
@@ -67,8 +75,23 @@ profile:
 *   `global-ua: clash.meta` — кастомный User-Agent, который ядро отправляет серверам при скачивании обновлений и подписок (по умолчанию в ядре уже `clash.meta`).
 *   `geo-update-interval: 24` — период автообновления Geo-файлов в **часах** (работает вместе с `geo-auto-update: true`).
 *   `etag-support: true` — использовать заголовок ETag при скачивании внешних ресурсов (по умолчанию включено).
-*   `external-controller-cors` — CORS для REST API (`allow-origins`, `allow-private-network`).
-*   `external-controller-unix` / `external-controller-pipe` — API через Unix socket или именованный канал Windows (**доступ без проверки `secret`** — включайте только осознанно).
-*   `external-controller-tls` — HTTPS для API; требует блока `tls:` с `certificate` и `private-key`.
-*   `external-ui-name` — подпапка внутри `external-ui` для веб-панели при автообновлении через `external-ui-url`.
-*   `tls:` (в корне) — сертификаты для HTTPS API; с v1.19.18 поддерживается автоперезагрузка при изменении файлов на диске.
+
+---
+
+### 7. TLS для HTTPS API и ECH
+
+В корневом блоке `tls:` настраиваются сертификаты для REST API при использовании `external-controller-tls`:
+
+```yaml
+tls:
+  certificate: /path/to/cert.pem
+  private-key: /path/to/key.pem
+  ech-key: |-
+    -----BEGIN ECH KEYS-----
+    ...
+    -----END ECH KEYS-----
+```
+
+*Начиная с версии v1.19.18 ядро поддерживает автоматическую перезагрузку сертификатов при обновлении локальных файлов на диске.*
+
+*Примечание:* Глобальная настройка `client-fingerprint` признана устаревшей (deprecated) — TLS-отпечатки браузеров теперь настраиваются индивидуально внутри каждого прокси-узла.
