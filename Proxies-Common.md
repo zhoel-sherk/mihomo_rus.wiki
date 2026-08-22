@@ -94,3 +94,99 @@ brutal-opts:
   up: 50                      # Заявленная скорость отдачи вашего тарифа (Mbps)
   down: 100                   # Заявленная скорость загрузки вашего тарифа (Mbps)
 ```
+
+---
+
+## 6. Встроенный L3 стек (`ip-stack`) и оверлейные сети ZeroTier
+
+Для протоколов 3-го сетевого уровня (**ZeroTier, WireGuard, OpenVPN, MASQUE**) ядро Mihomo использует встроенный пользовательский стек TCP/IP `ip-stack`. Он позволяет работать с виртуальными IP-сетями **без создания системных интерфейсов в ОС и без правки iptables/маршрутов**.
+
+```yaml
+ip-stack:
+  mode: auto                 # Режимы: auto, gvisor, mips (нативный быстрый стек)
+  congestion-controller: bbr # Алгоритм контроля перегрузок: bbr, cubic, reno, bbr3
+```
+
+### Встроенный узел ZeroTier (`type: zerotier`)
+
+Mihomo выступает полноценным пиром сети ZeroTier прямо внутри своего процесса.
+
+```mermaid
+flowchart LR
+    ClientLAN["Устройства в домашней LAN"] --> MihomoEngine["Ядро Mihomo"]
+    
+    subgraph MihomoProcess [Процесс Mihomo]
+        MihomoEngine --> RuleMatch{"Правило rules: IP-CIDR,10.147.x.x"}
+        RuleMatch -->|"ZeroTier-Office"| InternalZT["Встроенный ZeroTier Client"]
+        InternalZT --> IPStack["Стек ip-stack (gVisor/BBR)"]
+    end
+    
+    IPStack -->|"Прямой P2P UDP / TCP Fallback"| RemoteNode["Удаленный офис / ПК / NAS (ZeroTier)"]
+```
+
+#### Разбор параметров узла `zerotier`:
+
+| Параметр | Тип | Пример | Описание |
+|----------|:---:|:------:|----------|
+| `network` | `string` | `"8056c2e21c000001"` | **16-значный ID сети** из панели управления ZeroTier Central. |
+| `state-dir` | `string` | `/opt/etc/mihomo/zt-node` | **Папка для сохранения ключей ноды (`identity.secret`).** Критично для роутера: предотвращает смену Node ID при перезагрузках и повторную авторизацию в веб-панели ZeroTier. |
+| `mtu` | `int` | `1400` | MTU виртуальной оверлейной сети ZeroTier. |
+| `physical-mtu` | `int` | `1432` | Реальный физический MTU для внешних UDP-пакетов. |
+| `tcp-fallback-mode` | `string` | `auto` | Поведение при блокировке UDP (`auto`, `force`, `disable`). При `auto` автоматически переключается на TCP-реле ZeroTier при закрытом UDP. |
+| `planet` | `string` | `./planet` | Путь к кастомному файлу корневых серверов Planet (для полностью приватных сетей). |
+| `orbit` | `list` | `[{id: ..., seed: ...}]` | Подключение собственных серверов-ретрансляторов Moon. |
+| `low-bandwidth` | `bool` | `false` | Оптимизация служебного трафика для медленных IoT/спутниковых каналов. |
+| `encrypted-hello` | `bool` | `false` | Маскировка стартовых пакетов хэндшейка ZeroTier от анализа DPI. |
+
+#### Практический пример: Объединение домашней сети с серверами офиса
+
+```yaml
+proxies:
+  # 1. Встроенный клиент ZeroTier (доступ к офисной подсети 10.147.20.0/24)
+  - name: "ZT-OFFICE"
+    type: zerotier
+    network: "8056c2e21c000001"
+    state-dir: /opt/etc/mihomo/zt-state
+    udp: true
+    ip-stack:
+      mode: auto
+      congestion-controller: bbr
+    tcp-fallback-mode: auto
+
+  # 2. Обычный VPS для заблокированных сайтов
+  - name: "Node-VPS"
+    type: vless
+    server: 198.51.100.1
+    port: 443
+    uuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    tls: true
+    servername: mirror.yandex.ru
+
+proxy-groups:
+  - name: OFFICE
+    type: select
+    proxies:
+      - ZT-OFFICE
+      - DIRECT
+
+  - name: PROXY
+    type: select
+    proxies:
+      - Node-VPS
+      - DIRECT
+
+rules:
+  # Запросы к офисным серверам, базам данных и внутренним хостам — в ZeroTier
+  - IP-CIDR,10.147.20.0/24,OFFICE,no-resolve
+  - DOMAIN-SUFFIX,office.internal,OFFICE
+
+  # Заблокированные ресурсы интернета — через VPS
+  - GEOSITE,telegram,PROXY
+  - GEOSITE,openai,PROXY
+
+  # Всё остальное — напрямую
+  - MATCH,DIRECT
+```
+
+> [!TIP]
+> При такой схеме любое устройство в домашней сети (ноутбук, смартфон, Smart TV) получает прозрачный доступ к офисным серверам по адресам `10.147.20.x` без необходимости устанавливать клиент ZeroTier на каждое клиентское устройство.
