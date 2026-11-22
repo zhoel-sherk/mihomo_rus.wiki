@@ -18,10 +18,21 @@
 | `server` | `string` | `time.apple.com` | Хост или IP-адрес NTP-сервера (`pool.ntp.org`, `time.cloudflare.com`, `time.google.com`). Указывается хост без схемы `http://`. |
 | `port` | `int` | `123` | Сетевой порт NTP (стандартный протокол UDP, порт `123`). |
 | `interval` | `int` | `30` | Интервал автоматической сверки времени в **минутах** (30 = каждые полчаса). |
+| `dialer-proxy` | `string` | `PROXY` | Через какой прокси/группу ходить к NTP-серверу. Полезно, если UDP/123 к внешним серверам блокируется. |
 
 ---
 
 ## 2. Практическая конфигурация
+
+```mermaid
+flowchart LR
+    Boot["Старт ядра"] --> NTP["ntp: синхронизация"]
+    NTP -->|"UDP/123 через dialer-proxy"| Srv["time.cloudflare.com"]
+    Srv --> Time["Корректное время"]
+    Time --> TLS["Проверка TLS-сертификатов"]
+    Time --> Reality["REALITY: max-time-difference"]
+    Time --> Vmess["VMess/SS2022: временные токены"]
+```
 
 ```yaml
 # =============================================================================

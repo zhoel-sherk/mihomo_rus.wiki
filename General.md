@@ -2,6 +2,22 @@
 
 Корневой блок параметров располагается в самом начале конфигурационного файла `config.yaml`. Он управляет глобальным поведением ядра Mihomo: сетевым доступом из локальной сети (LAN), системными лимитами, ведением логов, REST API панелей управления и оптимизацией оперативной памяти.
 
+```mermaid
+flowchart TD
+    Config["config.yaml"] --> Global["Общие: mode, ports, log-level, ipv6"]
+    Config --> DNS["dns: + sniffer:"]
+    Config --> Proxies["proxies: + proxy-providers:"]
+    Config --> Groups["proxy-groups:"]
+    Config --> Rules["rules: + sub-rules: + rule-providers:"]
+    Config --> Inbounds["listeners: + tun: + tunnels:"]
+    Global --> Engine["Ядро Mihomo"]
+    DNS --> Engine
+    Proxies --> Engine
+    Groups --> Engine
+    Rules --> Engine
+    Inbounds --> Engine
+```
+
 ---
 
 ## 1. Доступ из локальной сети (LAN Settings)

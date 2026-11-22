@@ -84,6 +84,9 @@ mihomo age decrypt <secret_key> <input_file> <output_file>
 | Удалить небезопасный флаг | `'del(.skip-cert-verify)'` |
 | Задать режим плагина | `'.plugin-opts.mode = "tls"'` |
 
+> [!NOTE]
+> Порядок конвейера: расшифровка/скачивание → `override` (статические поля) → `override-expr` (сверху вниз) → `filter`/`exclude-*` → health-check. Ключ CLI `-age-secret-key` (или `CLASH_AGE_SECRET_KEY`) расшифровывает **весь** `config.yaml`, а не подписку — не путайте с полем провайдера `age-secret-key`.
+
 ---
 
 ## 4. Фильтрация и регулярные выражения

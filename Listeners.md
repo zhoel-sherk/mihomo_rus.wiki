@@ -2,6 +2,16 @@
 
 Секция `listeners:` настраивает входящие порты и серверные службы Mihomo. Она позволяет гибко открывать неограниченное число точек входа с индивидуальными правилами (`rule:`), принудительной отправкой в прокси (`proxy:`), а также запускать на роутере собственные зашифрованные серверы (ShadowQUIC, VLESS REALITY, TUIC) для безопасного подключения извне.
 
+```mermaid
+flowchart LR
+    LAN["LAN-клиенты"] --> Mixed["mixed / socks / http"]
+    Kernel["nftables / iptables"] --> TP["tproxy / redir"]
+    Phone["Смартфон извне"] --> Srv["shadowquic / vless / snell / ss"]
+    Mixed --> Out["proxy: или rules:"]
+    TP --> Out
+    Srv --> Out
+```
+
 ---
 
 ## 1. Общие параметры записи в `listeners:`
