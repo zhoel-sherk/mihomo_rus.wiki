@@ -1,31 +1,33 @@
-### Навигация по Wiki
+### Навигация
 
-* **[Главная (Home)](Home)**
+**[Главная (Home)](Home)** · Mihomo v1.19.34
 
-#### 1. Основы и системные настройки
-* [Глобальная конфигурация (`General`)](General)
-* [Порты прокси (`Proxy-Ports`)](Proxy-Ports)
-* [Синхронизация времени (`NTP`)](NTP)
-* [Экспериментальные опции (`Experimental`)](Experimental)
+#### 1. Основы и система
+- [General — глобальные настройки](General)
+- [Proxy-Ports — порты и TPROXY](Proxy-Ports)
+- [NTP — синхронизация времени](NTP)
+- [Experimental — экспериментальные флаги](Experimental)
 
-#### 2. Сетевой уровень и перехват
-* [Виртуальный интерфейс (`TUN`)](TUN)
-* [Встроенный резолвер (`DNS`)](DNS)
-* [Снайпер доменов (`Sniffer`)](Sniffer)
-* [Связка с zapret (`nfqws2`)](nfqws2)
+#### 2. Сеть и перехват
+- [TUN — виртуальный адаптер](TUN)
+- [DNS — резолвер, Hosts, Fake-IP](DNS)
+- [Sniffer — перехват SNI и Host](Sniffer)
+- [nfqws2 — связка с zapret](nfqws2)
 
-#### 3. Входы и Исходящие узлы
-* [Входящие порты (`Listeners`)](Listeners)
-* [Общие параметры узлов (`Proxies-Common`)](Proxies-Common)
-* [Протокол VLESS & REALITY (`VLESS`)](VLESS)
-* [Прямые туннели (`Tunnels`)](Tunnels)
+#### 3. Входы и узлы
+- [Listeners — входящие порты и серверы](Listeners)
+- [Proxies-Common — общие поля узлов](Proxies-Common)
+- [VLESS — REALITY, Vision, XHTTP](VLESS)
+- [Tunnels — проброс портов](Tunnels)
 
-#### 4. Маршрутизация и Автоматизация
-* [Группы прокси (`Proxy-Groups`)](Proxy-Groups)
-* [Провайдеры подписок (`Proxy-Providers`)](Proxy-Providers)
-* [Правила маршрутизации (`Rules`)](Rules)
-* [Вложенные подправила (`Sub-Rules`)](Sub-Rules)
+#### 4. Маршрутизация
+- [Proxy-Groups — группы и балансировка](Proxy-Groups)
+- [Proxy-Providers — подписки](Proxy-Providers)
+- [Rules — правила](Rules)
+- [Sub-Rules — подправила](Sub-Rules)
 
 ---
-* [Справочник прокси (proxies.md)](https://github.com/zhoel-sherk/mihomo_rus/blob/main/docs/ru/proxies.md)
-* [Каталог примеров (examples)](https://github.com/zhoel-sherk/mihomo_rus/tree/main/mihomo/examples)
+
+- [Справочник по всем протоколам](https://github.com/zhoel-sherk/mihomo_rus/blob/main/docs/ru/proxies.md)
+- [Трекер Alpha](https://github.com/zhoel-sherk/mihomo_rus/blob/main/docs/ru/alpha-watch.md)
+- [Готовые примеры конфигов](https://github.com/zhoel-sherk/mihomo_rus/tree/main/mihomo/examples)

@@ -95,16 +95,21 @@ brutal-opts:
   down: 100                   # Заявленная скорость загрузки вашего тарифа (Mbps)
 ```
 
+> [!NOTE]
+> **Из кода:** TCP Brutal (`brutal-opts`) работает только на **Linux-системах** и только у протоколов на базе sing-mux (поле лежит в общем блоке `smux`). Для Keenetic/OpenWrt это подходит, для Windows/macOS — нет.
+
 ---
 
-## 6. Встроенный L3 стек (`ip-stack`) и оверлейные сети ZeroTier
+## 6. Встроенный L3 стек (`ip-stack`) и оверлейные сети ZeroTier / EasyTier
 
 Для протоколов 3-го сетевого уровня (**ZeroTier, WireGuard, OpenVPN, MASQUE**) ядро Mihomo использует встроенный пользовательский стек TCP/IP `ip-stack`. Он позволяет работать с виртуальными IP-сетями **без создания системных интерфейсов в ОС и без правки iptables/маршрутов**.
 
+С **v1.19.32** стек `mips` стал значением по умолчанию; `congestion-controller` действует при стеке `mips` (по умолчанию — `cubic`).
+
 ```yaml
 ip-stack:
-  mode: auto                 # Режимы: auto, gvisor, mips (нативный быстрый стек)
-  congestion-controller: bbr # Алгоритм контроля перегрузок: bbr, cubic, reno, bbr3
+  mode: auto                 # auto, gvisor, mips
+  congestion-controller: cubic # cubic (по умолчанию), reno, bbr, bbr3
 ```
 
 ### Встроенный узел ZeroTier (`type: zerotier`)
@@ -130,6 +135,7 @@ flowchart LR
 |----------|:---:|:------:|----------|
 | `network` | `string` | `"8056c2e21c000001"` | **16-значный ID сети** из панели управления ZeroTier Central. |
 | `state-dir` | `string` | `/opt/etc/mihomo/zt-node` | **Папка для сохранения ключей ноды (`identity.secret`).** Критично для роутера: предотвращает смену Node ID при перезагрузках и повторную авторизацию в веб-панели ZeroTier. |
+| `identity-secret` | `string` | `"id:0:public:private"` | Полное содержимое `identity.secret`: переопределяет идентичность из `state-dir` и **не записывается** туда (с v1.19.31). Удобно для неизменного Node ID в контейнерах. |
 | `mtu` | `int` | `1400` | MTU виртуальной оверлейной сети ZeroTier. |
 | `physical-mtu` | `int` | `1432` | Реальный физический MTU для внешних UDP-пакетов. |
 | `tcp-fallback-mode` | `string` | `auto` | Поведение при блокировке UDP (`auto`, `force`, `disable`). При `auto` автоматически переключается на TCP-реле ZeroTier при закрытом UDP. |
@@ -190,3 +196,41 @@ rules:
 
 > [!TIP]
 > При такой схеме любое устройство в домашней сети (ноутбук, смартфон, Smart TV) получает прозрачный доступ к офисным серверам по адресам `10.147.20.x` без необходимости устанавливать клиент ZeroTier на каждое клиентское устройство.
+
+### Встроенный узел EasyTier (`type: easytier`) — с v1.19.31
+
+Альтернатива ZeroTier без внешнего координатора: сеть строится по **имени и общему секрету**, а пиры находят друг друга напрямую (P2P) или через указанные релеи. Подходит для связки «дом — офис — VPS» на роутере.
+
+```mermaid
+flowchart LR
+    LAN["Домашняя LAN"] --> MH["Mihomo<br/>type: easytier"]
+    MH <-->|"P2P через UDP/TCP<br/>или relay"| Office["Пиры EasyTier"]
+    Office --> Net["10.144.0.0/24<br/>MagicDNS"]
+```
+
+```yaml
+proxies:
+  - name: "ET-OFFICE"
+    type: easytier
+    network-name: example           # имя сети
+    network-secret: "secret"        # общий секрет
+    hostname: mihomo                # имя в MagicDNS
+    ipv4: 10.144.0.1/24             # или dhcp: true
+    peers:
+      - tcp://192.0.2.10:11010
+      - udp://192.0.2.11:11010
+    udp: true
+    # state-dir: /opt/etc/mihomo/easytier
+```
+
+| Параметр | Назначение |
+|----------|------------|
+| `network-name` / `network-secret` | Идентификатор виртуальной сети и общий секрет. |
+| `ipv4` / `dhcp` | Overlay-адрес узла; `dhcp: true` включается само при пустом `ipv4`. |
+| `peers` | Точки входа; `public.easytier.top` по умолчанию не используется. |
+| `exit-nodes` | Exit-узлы для выхода в интернет через оверлей. |
+| `proxy-networks` | Подсети, доступные через этот узел. |
+| `secure-mode` + `local-*-key` | Сквозное шифрование Noise и фиксированная идентичность (X25519). |
+
+> [!NOTE]
+> Оверлей EasyTier поддерживает только **IPv4**; `ip-version` влияет лишь на базовые соединения с пирами. Как и любой прокси, узел запускается только при наличии правила или группы, указывающей на него.

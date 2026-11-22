@@ -42,7 +42,48 @@ Mihomo позволяет превратить роутер в сервер дл
 | `vless` | VLESS + XTLS Vision + REALITY маскировка | `users.uuid`, `flow: xtls-rprx-vision`, `reality-config` |
 | `vmess` / `trojan` | VMess / Trojan с поддержкой TLS и REALITY | `users`, `reality-config` |
 | `tuic` (`tuic-v4`/`v5`) | Сверхбыстрый QUIC сервер | `users.token`, `congestion-controller: bbr` |
-| `shadowsocks` | Shadowsocks сервер | `cipher: 2022-blake3-aes-256-gcm`, `password` |
+| `shadowsocks` | Shadowsocks сервер, в том числе многопользовательский | `cipher: 2022-blake3-aes-256-gcm`, `password`, `users` |
+| `snell` | Surge Snell v1–v6 | `psk`, `version`, `mode` (v6) |
+| `mieru` | Mieru (TCP/UDP) | `users`, `transport`, `tcp-idle-timeout` |
+
+### Многопользовательский Shadowsocks (v1.19.34)
+
+Поле `users` превращает один порт в несколько аккаунтов: имя пользователя потом можно использовать в правиле `IN-USER` или в `hash-key: in-user` у `load-balance`.
+
+```yaml
+listeners:
+  - name: ss-multi
+    type: shadowsocks
+    port: 10001
+    listen: 0.0.0.0
+    cipher: 2022-blake3-aes-256-gcm
+    password: "server-psk-base64"       # PSK сервера для 2022-blake3-*
+    users:
+      alice: "user-psk-base64"          # клиент подключается паролем serverPSK:userPSK
+      bob: "another-user-psk-base64"
+    udp: true
+```
+
+- Поддерживаются только AEAD-шифры и `2022-blake3-aes-*`.
+- Для `2022-blake3-*` пароль клиента — `serverPSK:userPSK`; для обычных AEAD поле `password` оставляют пустым.
+- У AEAD-пакетов нет идентификатора пользователя: сервер перебирает пароли всех пользователей, поэтому при большом числе аккаунтов выбирайте `2022-blake3-aes-*`.
+
+> [!NOTE]
+> **Не описано в апстрим-доках (v1.19.34):** PSK теперь генерирует само ядро — `mihomo generate ss-password <128|256|512>` выводит base64-строку нужной длины (128 — для `aes-128`, 256 — для `aes-256`/`chacha20`, 512 — для пары сервер+пользователь в `2022-blake3`). На роутере это удобнее, чем `openssl rand --base64`.
+
+### Mieru: закрытие простаивающих TCP
+
+С v1.19.34 у `mieru`-листенера есть `tcp-idle-timeout` (секунды, минимум 60): базовое TCP-соединение закрывается, когда оба направления простаивают дольше указанного времени.
+
+```yaml
+  - name: mieru-in
+    type: mieru
+    port: 10818
+    transport: TCP
+    users:
+      user1: "password"
+    tcp-idle-timeout: 1800
+```
 
 ---
 
